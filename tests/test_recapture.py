@@ -1036,6 +1036,7 @@ def _drafter(
         draft_graphs=draft_graphs,
         config=None,
         draft_tokens_per_seq=1,
+        query_rows_per_seq=1,
         _publish_draft_shape=publish,
     )
     return it, warmed
