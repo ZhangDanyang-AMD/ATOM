@@ -33,11 +33,15 @@ def test_zero_byte_cuda_buffer_is_rebuilt_locally():
 def test_compact_moves_weights_out_of_segments_with_gaps():
     from atom.model_loader.weight_cache import daemon
 
-    torch.cuda.empty_cache()
-    torch.empty(
-        100 << 20, dtype=torch.uint8, device="cuda"
-    )  # freed; its segment stays cached
-    kept = torch.arange(30 << 18, dtype=torch.float32, device="cuda")  # lands in it
+    # The gap is made in a pool of the test's own: in the default pool an
+    # earlier test on this worker can leave a segment with a smaller hole,
+    # which the allocator's best fit would put `kept` in instead.
+    gap_pool = torch.cuda.MemPool()
+    with torch.cuda.use_mem_pool(gap_pool):
+        torch.empty(
+            100 << 20, dtype=torch.uint8, device="cuda"
+        )  # freed; its segment stays in the pool
+        kept = torch.arange(30 << 18, dtype=torch.float32, device="cuda")  # lands in it
     small = torch.ones(1000, device="cuda")
     views = {
         i: torch.empty(0, dtype=torch.uint8, device="cuda").set_(
@@ -50,7 +54,7 @@ def test_compact_moves_weights_out_of_segments_with_gaps():
     assert all(torch.equal(views[k].cpu(), expected[k]) for k in views)
     assert kept.untyped_storage().nbytes() == 0  # moved out of the 70 MiB gap
     assert small.untyped_storage().nbytes() > 0  # no gap worth moving it for
-    del views, pool
+    del views, pool, gap_pool
 
 
 def test_daemon_leaves_out_what_attaching_replaces():
